@@ -94,6 +94,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install dependencies (Linux RISC-V)
         if: matrix.target == 'riscv64gc-unknown-linux-gnu'
@@ -177,11 +178,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Ensure release tag exists (workflow_dispatch)
         if: github.event_name == 'workflow_dispatch'
         env:
           RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --tags origin
           if git rev-parse "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
@@ -189,8 +193,12 @@ jobs:
           else
             git config user.name "${GITHUB_ACTOR}"
             git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
-            git tag -a "$RELEASE_TAG" -m "Release created via workflow dispatch"
-            git push origin "$RELEASE_TAG"
+            git tag -a -m "Release created via workflow dispatch" -- "$RELEASE_TAG"
+            # Give only this push access to the token; do not store Git credentials.
+            GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+              git push origin "refs/tags/$RELEASE_TAG"
           fi
 
       - name: Download all build artifacts
