@@ -34,123 +34,6 @@ fn is_hex_color(value: &str) -> bool {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn config_size_limit_is_inclusive_and_checked_before_parsing() {
-        let mut content = b"mappings = []\n#".to_vec();
-        content.resize(MAX_CONFIG_BYTES as usize, b' ');
-        assert!(Config::read(content.as_slice()).is_ok());
-
-        content.push(0xff);
-        assert!(matches!(
-            Config::read(content.as_slice()),
-            Err(ConfigError::TooLarge {
-                limit: MAX_CONFIG_BYTES
-            })
-        ));
-    }
-
-    #[test]
-    fn config_rejects_invalid_colors_in_both_fields() {
-        for field in ["bg_color", "fg_color"] {
-            let content = format!(
-                "[[mappings]]\nprefix = 'MA'\nmap_id = 'Maths'\nlabel = 'Maths'\n{} = '#AbC'\n{field} = 'not-a-hex-color'\n",
-                if field == "bg_color" { "fg_color" } else { "bg_color" }
-            );
-            assert!(matches!(
-                Config::read(content.as_bytes()),
-                Err(ConfigError::InvalidColor { mapping: 1, field: invalid }) if invalid == field
-            ));
-        }
-    }
-
-    #[test]
-    fn config_accepts_legacy_color_alias_and_default_foreground() {
-        let content =
-            "[[mappings]]\nprefix = 'MA'\nmap_id = 'Maths'\nlabel = 'Maths'\ncolor = '#AbC'\n";
-        let config = Config::read(content.as_bytes()).unwrap();
-        assert_eq!(config.mappings[0].bg_color, "#AbC");
-        assert_eq!(config.mappings[0].fg_color, "#231f20");
-    }
-
-    #[test]
-    fn test_get_style_for_room_longest_prefix() {
-        let toml = r###"
-            [[mappings]]
-            prefix = "M"
-            bg_color = "#fff"
-            fg_color = "#000"
-            map_id = "M_rooms"
-
-            [[mappings]]
-            prefix = "MA"
-            bg_color = "#abc"
-            fg_color = "#111"
-            map_id = "MA_rooms"
-        "###;
-
-        let cfg: Config = toml::from_str(toml).unwrap();
-        let m = cfg.get_style_for_room("MA12").unwrap();
-        assert_eq!(m.prefix, "MA");
-        assert_eq!(m.bg_color, "#abc");
-    }
-
-    #[test]
-    fn test_default_fg_color() {
-        let toml = r###"
-            [[mappings]]
-            prefix = "EN"
-            color = "#ddeeff"
-            map_id = "EN_rooms"
-        "###;
-
-        let cfg: Config = toml::from_str(toml).unwrap();
-        let m = cfg.get_style_for_room("EN4").unwrap();
-        assert_eq!(m.fg_color, "#231f20");
-    }
-
-    #[test]
-    fn test_apply_overrides_updates_lesson() {
-        use crate::parser::{Lesson, Week};
-
-        let lessons = vec![Lesson {
-            subject: "Maths".into(),
-            room: "MA3".into(),
-            teacher: "Mr A".into(),
-            class_code: "MA3".into(),
-            day_index: 3,    // Thursday
-            period_index: 1, // L1
-        }];
-
-        let mut weeks = vec![Week {
-            lessons,
-            week_name: "Week 1".into(),
-            student_name: None,
-            form: None,
-        }];
-
-        let toml = r###"
-            mappings = []
-            [[overrides]]
-            week = 1
-            day = "Thursday"
-            period = "L1"
-            room = "SC6"
-            teacher = "Mr Test B"
-        "###;
-
-        let cfg: Config = toml::from_str(toml).unwrap();
-        cfg.apply_overrides(&mut weeks);
-
-        let lesson = &weeks[0].lessons[0];
-        assert_eq!(lesson.room, "SC6");
-        assert_eq!(lesson.teacher, "Mr Test B");
-    }
-}
-
 /// Configuration for timetable formatting and room mappings.
 ///
 /// Loaded from a TOML file containing room-to-department mappings and
@@ -406,5 +289,122 @@ impl Config {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_size_limit_is_inclusive_and_checked_before_parsing() {
+        let mut content = b"mappings = []\n#".to_vec();
+        content.resize(MAX_CONFIG_BYTES as usize, b' ');
+        assert!(Config::read(content.as_slice()).is_ok());
+
+        content.push(0xff);
+        assert!(matches!(
+            Config::read(content.as_slice()),
+            Err(ConfigError::TooLarge {
+                limit: MAX_CONFIG_BYTES
+            })
+        ));
+    }
+
+    #[test]
+    fn config_rejects_invalid_colors_in_both_fields() {
+        for field in ["bg_color", "fg_color"] {
+            let content = format!(
+                "[[mappings]]\nprefix = 'MA'\nmap_id = 'Maths'\nlabel = 'Maths'\n{} = '#AbC'\n{field} = 'not-a-hex-color'\n",
+                if field == "bg_color" { "fg_color" } else { "bg_color" }
+            );
+            assert!(matches!(
+                Config::read(content.as_bytes()),
+                Err(ConfigError::InvalidColor { mapping: 1, field: invalid }) if invalid == field
+            ));
+        }
+    }
+
+    #[test]
+    fn config_accepts_legacy_color_alias_and_default_foreground() {
+        let content =
+            "[[mappings]]\nprefix = 'MA'\nmap_id = 'Maths'\nlabel = 'Maths'\ncolor = '#AbC'\n";
+        let config = Config::read(content.as_bytes()).unwrap();
+        assert_eq!(config.mappings[0].bg_color, "#AbC");
+        assert_eq!(config.mappings[0].fg_color, "#231f20");
+    }
+
+    #[test]
+    fn test_get_style_for_room_longest_prefix() {
+        let toml = r###"
+            [[mappings]]
+            prefix = "M"
+            bg_color = "#fff"
+            fg_color = "#000"
+            map_id = "M_rooms"
+
+            [[mappings]]
+            prefix = "MA"
+            bg_color = "#abc"
+            fg_color = "#111"
+            map_id = "MA_rooms"
+        "###;
+
+        let cfg: Config = toml::from_str(toml).unwrap();
+        let m = cfg.get_style_for_room("MA12").unwrap();
+        assert_eq!(m.prefix, "MA");
+        assert_eq!(m.bg_color, "#abc");
+    }
+
+    #[test]
+    fn test_default_fg_color() {
+        let toml = r###"
+            [[mappings]]
+            prefix = "EN"
+            color = "#ddeeff"
+            map_id = "EN_rooms"
+        "###;
+
+        let cfg: Config = toml::from_str(toml).unwrap();
+        let m = cfg.get_style_for_room("EN4").unwrap();
+        assert_eq!(m.fg_color, "#231f20");
+    }
+
+    #[test]
+    fn test_apply_overrides_updates_lesson() {
+        use crate::parser::{Lesson, Week};
+
+        let lessons = vec![Lesson {
+            subject: "Maths".into(),
+            room: "MA3".into(),
+            teacher: "Mr A".into(),
+            class_code: "MA3".into(),
+            day_index: 3,    // Thursday
+            period_index: 1, // L1
+        }];
+
+        let mut weeks = vec![Week {
+            lessons,
+            week_name: "Week 1".into(),
+            student_name: None,
+            form: None,
+        }];
+
+        let toml = r###"
+            mappings = []
+            [[overrides]]
+            week = 1
+            day = "Thursday"
+            period = "L1"
+            room = "SC6"
+            teacher = "Mr Test B"
+        "###;
+
+        let cfg: Config = toml::from_str(toml).unwrap();
+        cfg.apply_overrides(&mut weeks);
+
+        let lesson = &weeks[0].lessons[0];
+        assert_eq!(lesson.room, "SC6");
+        assert_eq!(lesson.teacher, "Mr Test B");
     }
 }
